@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Palette</title>
+<meta name="theme-color" content="#FBF5EA">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div><a href="index.html">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html" aria-current="page">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
+<main>
+  <h1>My Palette</h1>
+  <p class="sub">สีที่เก็บไว้จากทุกหน้า บันทึกในเบราว์เซอร์นี้</p>
+
+  <div class="palette" id="palette"></div>
+  <div class="actions">
+    <button id="copyHex">คัดลอก HEX ทั้งหมด</button>
+    <button id="copyCss">คัดลอกเป็น CSS</button>
+    <button id="clear">ล้าง Palette</button>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+function renderPalette() {
+  const palette = loadPalette();
+  $('palette').innerHTML = palette.length ? '' : '<p class="empty">ยังไม่มีสี เพิ่มได้จากหน้า Mixer, Palette Generator, Gradient หรือ Finder</p>';
+  palette.forEach((h, i) => {
+    const f = document.createElement('figure');
+    f.innerHTML = `<div class="chip" style="background:${h}" title="คลิกเพื่อคัดลอก"></div><figcaption>${h}</figcaption><button aria-label="ลบ ${h}">✕</button>`;
+    f.querySelector('.chip').onclick = () => copy(h);
+    f.querySelector('button').onclick = () => { palette.splice(i, 1); savePalette(palette); renderPalette(); };
+    $('palette').append(f);
+  });
+}
+
+$('copyHex').onclick = () => { const p = loadPalette(); p.length && copy(p.join(', ')); };
+$('copyCss').onclick = () => { const p = loadPalette(); p.length && copy(':root {\n' + p.map((h, i) => `  --color-${i+1}: ${h};`).join('\n') + '\n}'); };
+$('clear').onclick = () => loadPalette().length && confirm('ล้างสีทั้งหมดใน Palette?') && (savePalette([]), renderPalette());
+addEventListener('storage', renderPalette);  // another tab added colors
+renderPalette();
+</script>
+</body>
+</html>
