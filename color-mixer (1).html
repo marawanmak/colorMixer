@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Mixer</title>
+<style>
+  :root { --ink:#111; --mute:#888; --line:#e6e6e6; --bg:#fafafa; }
+  * { box-sizing:border-box; margin:0; }
+  [hidden] { display:none !important; }
+  body { font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:720px; margin:0 auto; padding:64px 24px; }
+  h1 { font-weight:500; font-size:28px; letter-spacing:-.02em; }
+  p.sub { color:var(--mute); margin:4px 0 48px; }
+  h2 { font-weight:500; font-size:13px; color:var(--mute); margin:48px 0 16px; }
+  .row { display:flex; align-items:center; gap:16px; padding:12px 0; border-bottom:1px solid var(--line); }
+  input[type=color] { width:40px; height:40px; border:0; padding:0; background:none; cursor:pointer; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
+  input[type=color]::-webkit-color-swatch { border:1px solid var(--line); border-radius:50%; }
+  input[type=color]::-moz-color-swatch { border:1px solid var(--line); border-radius:50%; }
+  input.hex { width:88px; font:inherit; font-family:ui-monospace, monospace; text-transform:uppercase; border:0; border-bottom:1px solid transparent; background:none; padding:2px 0; }
+  input.hex:focus { outline:none; border-color:var(--ink); }
+  input[type=range] { flex:1; accent-color:var(--ink); }
+  .pct { width:40px; text-align:right; color:var(--mute); font-variant-numeric:tabular-nums; }
+  button { font:inherit; background:none; border:0; color:var(--mute); cursor:pointer; padding:4px 8px; }
+  button:hover, button:focus-visible { color:var(--ink); }
+  .add { margin-top:12px; padding-left:0; }
+  .result { display:flex; gap:24px; align-items:center; }
+  .swatch { width:160px; height:160px; border-radius:4px; border:1px solid var(--line); flex:none; }
+  .codes div { font-family:ui-monospace, monospace; cursor:pointer; padding:2px 0; }
+  .codes div:hover { text-decoration:underline; }
+  .codes small { display:block; color:var(--mute); font-family:system-ui, sans-serif; margin-top:8px; }
+  .strip { display:flex; height:72px; border-radius:4px; overflow:hidden; border:1px solid var(--line); }
+  .strip div { flex:1; cursor:pointer; position:relative; }
+  .strip div:hover::after { content:attr(data-hex); position:absolute; bottom:6px; left:50%; transform:translateX(-50%); font:11px ui-monospace, monospace; background:#fff; padding:1px 4px; border-radius:2px; }
+  .steps { display:flex; align-items:center; gap:16px; margin-bottom:16px; color:var(--mute); }
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:6px 14px; border-radius:4px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.on { opacity:1; }
+  .palette { display:grid; grid-template-columns:repeat(auto-fill, minmax(88px, 1fr)); gap:12px; }
+  .palette figure { margin:0; position:relative; }
+  .palette .chip { height:64px; border-radius:4px; border:1px solid var(--line); cursor:pointer; }
+  .palette figcaption { font:12px ui-monospace, monospace; margin-top:4px; }
+  .palette button { position:absolute; top:2px; right:2px; padding:0 6px; background:#fff; border-radius:2px; opacity:0; }
+  .palette figure:hover button, .palette button:focus-visible { opacity:1; }
+  .empty { color:var(--mute); grid-column:1 / -1; }
+  .actions { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
+  .actions button:first-child { padding-left:0; }
+  .gen { display:flex; height:180px; border-radius:4px; overflow:hidden; border:1px solid var(--line); }
+  .gen > div { flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px; padding:8px 4px; cursor:pointer; min-width:0; }
+  .gen span { font:12px ui-monospace, monospace; }
+  .gen button { padding:0 4px; color:inherit; opacity:.6; font-size:12px; }
+  .gen button:hover, .gen button:focus-visible, .gen button[aria-pressed=true] { opacity:1; }
+  .scale { display:grid; grid-template-columns:repeat(auto-fill, minmax(72px, 1fr)); gap:8px; margin-top:16px; }
+  .scale div { height:56px; border-radius:4px; border:1px solid var(--line); display:flex; align-items:flex-end; justify-content:center; padding-bottom:4px; font:11px ui-monospace, monospace; cursor:pointer; }
+  .num { display:flex; align-items:center; }
+  .num button { padding:2px 10px; font-size:18px; line-height:1; }
+  select { font:inherit; border:0; border-bottom:1px solid var(--line); background:none; padding:2px 0; color:var(--ink); }
+  @media (max-width:520px) { .result { flex-direction:column; align-items:flex-start; } .swatch { width:100%; height:120px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Color Mixer</h1>
+  <p class="sub">เลือกสีได้อิสระ ปรับสัดส่วน แล้วดูผลลัพธ์การผสม</p>
+
+  <h2>สี</h2>
+  <div id="list"></div>
+  <button class="add" id="add">+ เพิ่มสี</button>
+
+  <h2>ผลลัพธ์</h2>
+  <div class="result">
+    <div class="swatch" id="swatch"></div>
+    <div class="codes" id="codes"></div>
+  </div>
+  <div class="actions"><button id="saveMix">+ เพิ่มสีผลลัพธ์ลง Palette</button></div>
+
+  <h2>ไล่ระดับระหว่างสี</h2>
+  <label class="steps">ขั้น <input type="range" id="steps" min="2" max="20" value="9"> <span id="stepsVal"></span></label>
+  <div class="strip" id="strip"></div>
+  <div class="actions"><button id="saveStrip">+ เพิ่มทั้งแถบลง Palette</button></div>
+
+  <h2>Palette Generator</h2>
+  <label class="steps">แบบ
+    <select id="mode">
+      <option value="random">สุ่ม</option>
+      <option value="analogous">Analogous (จากสีผลลัพธ์)</option>
+      <option value="complementary">Complementary (จากสีผลลัพธ์)</option>
+      <option value="triadic">Triadic (จากสีผลลัพธ์)</option>
+      <option value="shades">Shades (จากสีผลลัพธ์)</option>
+    </select>
+  </label>
+  <div class="gen" id="gen"></div>
+  <div class="actions">
+    <button id="regen">สร้างใหม่</button>
+    <button id="genAdd">+ เพิ่มสี</button>
+    <button id="genPalette">+ เพิ่มทั้งชุดลง Palette</button>
+  </div>
+
+  <h2>Gradient Generator</h2>
+  <div id="stops"></div>
+  <div class="actions">
+    <button id="stopAdd">+ เพิ่มสี</button>
+    <button id="stopSwap">⇅ สลับลำดับ</button>
+  </div>
+  <label class="steps">ขั้น
+    <input type="range" id="gSteps" min="2" max="50" value="10">
+    <span class="num"><button id="gMinus" aria-label="ลดขั้น">−</button><span id="gStepsVal"></span><button id="gPlus" aria-label="เพิ่มขั้น">+</button></span>
+  </label>
+  <label class="steps">Color Space
+    <select id="gSpace">
+      <option value="oklch">OKLCH</option>
+      <option value="oklab">OKLab</option>
+      <option value="srgb">sRGB</option>
+    </select>
+  </label>
+  <label class="steps" id="hueRow">Hue
+    <select id="gHue">
+      <option value="shorter">shorter</option>
+      <option value="longer">longer</option>
+      <option value="increasing">increasing</option>
+      <option value="decreasing">decreasing</option>
+    </select>
+  </label>
+  <div class="scale" id="scale"></div>
+  <div class="actions"><button id="gradPalette">+ เพิ่มทั้งชุดลง Palette</button></div>
+
+  <h2>Palette</h2>
+  <div class="palette" id="palette"></div>
+  <div class="actions">
+    <button id="copyHex">คัดลอก HEX ทั้งหมด</button>
+    <button id="copyCss">คัดลอกเป็น CSS</button>
+    <button id="clear">ล้าง Palette</button>
+  </div>
+</main>
+<div class="toast" id="toast">คัดลอกแล้ว</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let colors = [{ hex:'#ff0000', amt:50 }, { hex:'#0000ff', amt:50 }];
+
+const toRgb = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+const toHex = rgb => '#' + rgb.map(v => Math.round(v).toString(16).padStart(2,'0')).join('');
+const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+function hslOf([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b), l = (max + min) / 2, d = max - min;
+  let h = 0, s = 0;
+  if (d) {
+    s = d / (1 - Math.abs(2*l - 1));
+    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  return [h, s, l];
+}
+const toHsl = rgb => { const [h, s, l] = hslOf(rgb); return `hsl(${Math.round(h)}, ${Math.round(s*100)}%, ${Math.round(l*100)}%)`; };
+
+function fromHsl(h, s, l) {
+  h = ((h % 360) + 360) % 360; s = Math.min(1, Math.max(0, s)); l = Math.min(1, Math.max(0, l));
+  const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
+  return toHex([f(0), f(8), f(4)]);
+}
+
+// weighted average of RGB channels, same model as colordesigner's mixer
+function mix(list) {
+  const total = list.reduce((s, c) => s + c.amt, 0) || 1;
+  return list.reduce((acc, c) => acc.map((v, i) => v + toRgb(c.hex)[i] * c.amt / total), [0,0,0]);
+}
+
+function copy(text, msg = 'คัดลอกแล้ว') {
+  if (text) navigator.clipboard?.writeText(text);
+  $('toast').textContent = msg;
+  $('toast').classList.add('on');
+  setTimeout(() => $('toast').classList.remove('on'), 900);
+}
+
+function renderList() {
+  $('list').innerHTML = '';
+  colors.forEach((c, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <input type="color" value="${c.hex}" aria-label="สีที่ ${i+1}">
+      <input class="hex" value="${c.hex}" maxlength="7" aria-label="รหัสสีที่ ${i+1}">
+      <input type="range" min="0" max="100" value="${c.amt}" aria-label="สัดส่วนสีที่ ${i+1}">
+      <span class="pct"></span>
+      <button aria-label="ลบสีที่ ${i+1}" ${colors.length < 3 ? 'hidden' : ''}>✕</button>`;
+    const [pick, hex, range, , del] = row.children;
+    pick.oninput = () => { c.hex = hex.value = pick.value; update(); };
+    hex.oninput = () => {
+      const v = (hex.value.startsWith('#') ? '' : '#') + hex.value.trim();
+      if (/^#[0-9a-f]{6}$/i.test(v)) { c.hex = pick.value = v.toLowerCase(); update(); }
+    };
+    range.oninput = () => { c.amt = +range.value; update(); };
+    del.onclick = () => { colors.splice(i, 1); renderList(); };
+    $('list').append(row);
+  });
+  update();
+}
+
+function update() {
+  const total = colors.reduce((s, c) => s + c.amt, 0) || 1;
+  [...$('list').children].forEach((row, i) => row.querySelector('.pct').textContent = Math.round(colors[i].amt / total * 100) + '%');
+
+  const rgb = mix(colors), hex = toHex(rgb);
+  $('swatch').style.background = hex;
+  $('codes').innerHTML = '';
+  [hex.toUpperCase(), `rgb(${rgb.map(Math.round).join(', ')})`, toHsl(rgb)].forEach(t => {
+    const d = document.createElement('div');
+    d.textContent = t; d.title = 'คลิกเพื่อคัดลอก'; d.onclick = () => copy(t);
+    $('codes').append(d);
+  });
+  $('codes').insertAdjacentHTML('beforeend', '<small>คลิกเพื่อคัดลอก</small>');
+
+  // gradient strip: evenly spaced samples along the chain color1 → color2 → … → colorN
+  const n = +$('steps').value, pts = colors.map(c => toRgb(c.hex));
+  $('stepsVal').textContent = n;
+  $('strip').innerHTML = '';
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1) * (pts.length - 1), i = Math.min(Math.floor(t), pts.length - 2);
+    const h = toHex(lerp(pts[i], pts[i+1], t - i));
+    const d = document.createElement('div');
+    d.style.background = h; d.dataset.hex = h.toUpperCase(); d.onclick = () => copy(h.toUpperCase());
+    $('strip').append(d);
+  }
+}
+
+$('add').onclick = () => {
+  colors.push({ hex: toHex([0,0,0].map(() => Math.random() * 255)), amt:50 });
+  renderList();
+};
+$('steps').oninput = update;
+renderList();
+
+// ---- Palette builder (saved in localStorage so it survives reloads) ----
+let palette = [];
+try { palette = JSON.parse(localStorage.getItem('palette')) || []; } catch {}
+
+function addToPalette(hexes) {
+  const fresh = hexes.map(h => h.toUpperCase()).filter((h, i, a) => !palette.includes(h) && a.indexOf(h) === i);
+  palette.push(...fresh);
+  renderPalette();
+  copy('', fresh.length ? `เพิ่ม ${fresh.length} สีแล้ว` : 'มีสีนี้ใน Palette แล้ว');
+}
+
+function renderPalette() {
+  try { localStorage.setItem('palette', JSON.stringify(palette)); } catch {}
+  $('palette').innerHTML = palette.length ? '' : '<p class="empty">ยังไม่มีสี เพิ่มจากผลลัพธ์หรือแถบไล่ระดับด้านบน</p>';
+  palette.forEach((h, i) => {
+    const f = document.createElement('figure');
+    f.innerHTML = `<div class="chip" style="background:${h}" title="คลิกเพื่อคัดลอก"></div><figcaption>${h}</figcaption><button aria-label="ลบ ${h}">✕</button>`;
+    f.querySelector('.chip').onclick = () => copy(h);
+    f.querySelector('button').onclick = () => { palette.splice(i, 1); renderPalette(); };
+    $('palette').append(f);
+  });
+}
+
+$('saveMix').onclick = () => addToPalette([toHex(mix(colors))]);
+$('saveStrip').onclick = () => addToPalette([...$('strip').children].map(d => d.dataset.hex));
+$('copyHex').onclick = () => palette.length && copy(palette.join(', '));
+$('copyCss').onclick = () => palette.length && copy(':root {\n' + palette.map((h, i) => `  --color-${i+1}: ${h};`).join('\n') + '\n}');
+$('clear').onclick = () => palette.length && confirm('ล้างสีทั้งหมดใน Palette?') && (palette = [], renderPalette());
+renderPalette();
+
+// ---- Palette generator: n colors (default 4), locked ones survive regeneration ----
+let gen = Array.from({ length: 4 }, () => ({ hex: '#000000', locked: false }));
+
+function harmony(mode, i, n) {
+  const [h, s, l] = hslOf(mix(colors)), rnd = (a, b) => a + Math.random() * (b - a);
+  if (mode === 'random') return fromHsl(rnd(0, 360), rnd(.35, .9), rnd(.25, .8));
+  if (mode === 'shades') return fromHsl(h, s, .15 + .7 * i / Math.max(1, n - 1));
+  const step = { analogous: 30, complementary: 180, triadic: 120 }[mode];
+  const turns = mode === 'analogous' ? 1 : 360 / step;  // hues per lightness round
+  const hue = mode === 'analogous' ? h + (i - (n - 1) / 2) * step : h + (i % turns) * step;
+  const round = mode === 'analogous' ? 0 : Math.floor(i / turns);
+  return fromHsl(hue, s, l + (round % 2 ? -1 : 1) * Math.ceil(round / 2) * .15);
+}
+
+function generate() {
+  gen.forEach((c, i) => { if (!c.locked) c.hex = harmony($('mode').value, i, gen.length); });
+  renderGen();
+}
+
+function renderGen() {
+  $('gen').innerHTML = '';
+  gen.forEach((c, i) => {
+    const d = document.createElement('div'), [, , l] = hslOf(toRgb(c.hex));
+    d.style.background = c.hex; d.style.color = l > .6 ? '#111' : '#fff';
+    d.innerHTML = `<span>${c.hex.toUpperCase()}</span>
+      <button aria-pressed="${c.locked}" aria-label="ล็อกสี ${c.hex}">${c.locked ? 'ล็อกแล้ว' : 'ล็อก'}</button>
+      <button aria-label="ลบสี ${c.hex}" ${gen.length < 3 ? 'hidden' : ''}>✕</button>`;
+    const [, lock, del] = d.children;
+    d.onclick = () => copy(c.hex.toUpperCase());
+    lock.onclick = e => { e.stopPropagation(); c.locked = !c.locked; renderGen(); };
+    del.onclick = e => { e.stopPropagation(); gen.splice(i, 1); generate(); };
+    $('gen').append(d);
+  });
+  $('genAdd').hidden = gen.length >= 10;
+}
+
+$('regen').onclick = generate;
+$('mode').onchange = generate;
+$('genAdd').onclick = () => { gen.push({ hex: '#000000', locked: false }); generate(); };
+$('genPalette').onclick = () => addToPalette(gen.map(c => c.hex));
+generate();
+
+// ---- Gradient generator: 2–4 base colors, 2–50 interpolated steps in OKLCH / OKLab / sRGB ----
+const stops = ['#2b2f5c', '#adf870'];
+
+// sRGB hex <-> OKLab (Björn Ottosson's matrices)
+function toOklab(hex) {
+  const [r, g, b] = toRgb(hex).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  const l = Math.cbrt(.4122214708*r + .5363325363*g + .0514459929*b);
+  const m = Math.cbrt(.2119034982*r + .6806995451*g + .1073969566*b);
+  const s = Math.cbrt(.0883024619*r + .2817188376*g + .6299787005*b);
+  return [.2104542553*l + .7936177850*m - .0040720468*s, 1.9779984951*l - 2.4285922050*m + .4505937099*s, .0259040371*l + .7827717662*m - .8086757660*s];
+}
+function fromOklab([L, a, b]) {
+  const l = (L + .3963377774*a + .2158037573*b) ** 3, m = (L - .1055613458*a - .0638541728*b) ** 3, s = (L - .0894841775*a - 1.2914855480*b) ** 3;
+  // shortcut: out-of-gamut colors are clipped per channel, not chroma-reduced; fine for a picker
+  return toHex([4.0767416621*l - 3.3077115913*m + .2309699292*s, -1.2684380046*l + 2.6097574011*m - .3413193965*s, -.0041960863*l - .7034186147*m + 1.7076147010*s]
+    .map(v => 255 * Math.min(1, Math.max(0, v <= .0031308 ? 12.92 * v : 1.055 * v ** (1/2.4) - .055))));
+}
+const toLch = ([L, a, b]) => [L, Math.hypot(a, b), (Math.atan2(b, a) * 180 / Math.PI + 360) % 360];
+
+function interp(c1, c2, t, space, hueMode) {
+  if (space === 'srgb') return toHex(lerp(toRgb(c1), toRgb(c2), t));
+  const A = toOklab(c1), B = toOklab(c2);
+  if (space === 'oklab') return fromOklab(lerp(A, B, t));
+  let [L1, C1, h1] = toLch(A), [L2, C2, h2] = toLch(B);
+  if (C1 < 1e-4) h1 = h2; if (C2 < 1e-4) h2 = h1;  // grey has no hue: borrow the other one (as CSS does)
+  const d = h2 - h1;
+  if (hueMode === 'shorter') { if (d > 180) h1 += 360; else if (d < -180) h2 += 360; }
+  if (hueMode === 'longer' && Math.abs(d) < 180 && d !== 0) { if (d > 0) h1 += 360; else h2 += 360; }
+  if (hueMode === 'increasing' && h2 < h1) h2 += 360;
+  if (hueMode === 'decreasing' && h1 < h2) h1 += 360;
+  const [L, C, h] = lerp([L1, C1, h1], [L2, C2, h2], t), r = h * Math.PI / 180;
+  return fromOklab([L, C * Math.cos(r), C * Math.sin(r)]);
+}
+
+function scale(list, n, space, hueMode) {
+  return Array.from({ length: n }, (_, k) => {
+    const t = k / (n - 1) * (list.length - 1), i = Math.min(Math.floor(t), list.length - 2);
+    return interp(list[i], list[i+1], t - i, space, hueMode).toUpperCase();
+  });
+}
+
+function renderStops() {
+  $('stops').innerHTML = '';
+  stops.forEach((h, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <input type="color" value="${h}" aria-label="สีหลักที่ ${i+1}">
+      <input class="hex" value="${h}" maxlength="7" aria-label="รหัสสีหลักที่ ${i+1}">
+      <span style="flex:1"></span>
+      <button aria-label="ลบสีหลักที่ ${i+1}" ${stops.length < 3 ? 'hidden' : ''}>✕</button>`;
+    const [pick, hex, , del] = row.children;
+    pick.oninput = () => { stops[i] = hex.value = pick.value; updateGrad(); };
+    hex.oninput = () => {
+      const v = (hex.value.startsWith('#') ? '' : '#') + hex.value.trim();
+      if (/^#[0-9a-f]{6}$/i.test(v)) { stops[i] = pick.value = v.toLowerCase(); updateGrad(); }
+    };
+    del.onclick = () => { stops.splice(i, 1); renderStops(); };
+    $('stops').append(row);
+  });
+  $('stopAdd').hidden = stops.length >= 4;
+  updateGrad();
+}
+
+function updateGrad() {
+  const n = +$('gSteps').value;
+  $('gStepsVal').textContent = n;
+  $('hueRow').hidden = $('gSpace').value !== 'oklch';
+  $('scale').innerHTML = '';
+  scale(stops, n, $('gSpace').value, $('gHue').value).forEach(h => {
+    const d = document.createElement('div');
+    d.style.background = h; d.style.color = hslOf(toRgb(h))[2] > .6 ? '#111' : '#fff';
+    d.textContent = h; d.title = 'คลิกเพื่อคัดลอก'; d.onclick = () => copy(h);
+    $('scale').append(d);
+  });
+}
+
+const stepBy = k => { $('gSteps').value = +$('gSteps').value + k; updateGrad(); };  // range input clamps to 2–50
+$('gMinus').onclick = e => { e.preventDefault(); stepBy(-1); };
+$('gPlus').onclick = e => { e.preventDefault(); stepBy(1); };
+$('stopAdd').onclick = () => { stops.push(toHex([0,0,0].map(() => Math.random() * 255))); renderStops(); };
+$('stopSwap').onclick = () => { stops.reverse(); renderStops(); };
+$('gSteps').oninput = $('gSpace').onchange = $('gHue').onchange = updateGrad;
+$('gradPalette').onclick = () => addToPalette([...$('scale').children].map(d => d.textContent));
+renderStops();
+
+console.assert(fromOklab(toOklab('#3a7bd5')) === '#3a7bd5' && fromOklab(toOklab('#ffffff')) === '#ffffff', 'oklab round trip');
+console.assert(scale(['#ff0000', '#0000ff'], 3, 'srgb')[1] === '#800080', 'srgb midpoint');
+console.assert(interp('#000000', '#ffffff', .5, 'oklch', 'shorter') === interp('#000000', '#ffffff', .5, 'oklab'), 'grey hue');
+const hueAt = (m) => toLch(toOklab(interp('#ff0000', '#0000ff', .5, 'oklch', m)))[2];
+console.assert(Math.abs(hueAt('shorter') - hueAt('longer')) > 90, 'hue modes differ');
+
+// self-check
+console.assert(toHex(mix([{hex:'#ff0000',amt:1},{hex:'#0000ff',amt:1}])) === '#800080', 'mix red+blue');
+console.assert(toHsl([255,0,0]) === 'hsl(0, 100%, 50%)', 'hsl red');
+console.assert(fromHsl(0, 1, .5) === '#ff0000' && fromHsl(240, 1, .5) === '#0000ff' && fromHsl(120, 1, .25) === '#008000', 'fromHsl');
+console.assert(['#123456', '#abcdef', '#ff8800'].every(h => fromHsl(...hslOf(toRgb(h))) === h), 'hsl round trip');
+</script>
+</body>
+</html>
