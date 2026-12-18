@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gradient Generator</title>
+<meta name="theme-color" content="#FBF5EA">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div><a href="index.html">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html" aria-current="page">Gradient</a><a href="finder.html">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
+<main>
+  <h1>Gradient Generator</h1>
+  <p class="sub">เลือกสีหลักอย่างน้อย 2 สี แล้วคำนวณสีไล่ระดับ 2–50 ขั้น</p>
+
+  <div id="stops"></div>
+  <div class="actions">
+    <button id="stopAdd">+ เพิ่มสี</button>
+    <button id="stopSwap">⇅ สลับลำดับ</button>
+  </div>
+
+  <h2>ตั้งค่า</h2>
+  <label class="steps">ขั้น
+    <input type="range" id="gSteps" min="2" max="50" value="10">
+    <span class="num"><button id="gMinus" aria-label="ลดขั้น">−</button><span id="gStepsVal"></span><button id="gPlus" aria-label="เพิ่มขั้น">+</button></span>
+  </label>
+  <label class="steps">Color Space
+    <select id="gSpace">
+      <option value="oklch">OKLCH</option>
+      <option value="oklab">OKLab</option>
+      <option value="srgb">sRGB</option>
+    </select>
+  </label>
+  <label class="steps" id="hueRow">Hue
+    <select id="gHue">
+      <option value="shorter">shorter</option>
+      <option value="longer">longer</option>
+      <option value="increasing">increasing</option>
+      <option value="decreasing">decreasing</option>
+    </select>
+  </label>
+
+  <h2>ผลลัพธ์</h2>
+  <div class="scale" id="scale"></div>
+  <div class="actions"><button id="gradPalette">+ เพิ่มทั้งชุดลง Palette</button></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+const stops = ['#2b2f5c', '#adf870'];
+
+
+function interp(c1, c2, t, space, hueMode) {
+  if (space === 'srgb') return toHex(lerp(toRgb(c1), toRgb(c2), t));
+  const A = toOklab(c1), B = toOklab(c2);
+  if (space === 'oklab') return fromOklab(lerp(A, B, t));
+  let [L1, C1, h1] = toLch(A), [L2, C2, h2] = toLch(B);
+  if (C1 < 1e-4) h1 = h2; if (C2 < 1e-4) h2 = h1;  // grey has no hue: borrow the other one (as CSS does)
+  const d = h2 - h1;
+  if (hueMode === 'shorter') { if (d > 180) h1 += 360; else if (d < -180) h2 += 360; }
+  if (hueMode === 'longer' && Math.abs(d) < 180 && d !== 0) { if (d > 0) h1 += 360; else h2 += 360; }
+  if (hueMode === 'increasing' && h2 < h1) h2 += 360;
+  if (hueMode === 'decreasing' && h1 < h2) h1 += 360;
+  const [L, C, h] = lerp([L1, C1, h1], [L2, C2, h2], t), r = h * Math.PI / 180;
+  return fromOklab([L, C * Math.cos(r), C * Math.sin(r)]);
+}
+
+function scale(list, n, space, hueMode) {
+  return Array.from({ length: n }, (_, k) => {
+    const t = k / (n - 1) * (list.length - 1), i = Math.min(Math.floor(t), list.length - 2);
+    return interp(list[i], list[i+1], t - i, space, hueMode).toUpperCase();
+  });
+}
+
+function renderStops() {
+  $('stops').innerHTML = '';
+  stops.forEach((h, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <input type="color" value="${h}" aria-label="สีหลักที่ ${i+1}">
+      <input class="hex" value="${h}" maxlength="7" aria-label="รหัสสีหลักที่ ${i+1}">
+      <span class="spacer"></span>
+      <button aria-label="ลบสีหลักที่ ${i+1}" ${stops.length < 3 ? 'hidden' : ''}>✕</button>`;
+    const [pick, hex, , del] = row.children;
+    bindColorInputs(pick, hex, v => { stops[i] = v; updateGrad(); });
+    del.onclick = () => { stops.splice(i, 1); renderStops(); };
+    $('stops').append(row);
+  });
+  $('stopAdd').hidden = stops.length >= 4;
+  updateGrad();
+}
+
+function updateGrad() {
+  const n = +$('gSteps').value;
+  $('gStepsVal').textContent = n;
+  $('hueRow').hidden = $('gSpace').value !== 'oklch';
+  $('scale').innerHTML = '';
+  scale(stops, n, $('gSpace').value, $('gHue').value).forEach(h => {
+    const d = document.createElement('div');
+    d.style.background = h; d.style.color = textOn(h);
+    d.textContent = h; d.title = 'คลิกเพื่อคัดลอก'; d.onclick = () => copy(h);
+    $('scale').append(d);
+  });
+}
+
+const stepBy = k => { $('gSteps').value = +$('gSteps').value + k; updateGrad(); };  // range input clamps to 2–50
+$('gMinus').onclick = e => { e.preventDefault(); stepBy(-1); };
+$('gPlus').onclick = e => { e.preventDefault(); stepBy(1); };
+$('stopAdd').onclick = () => { stops.push(randomHex()); renderStops(); };
+$('stopSwap').onclick = () => { stops.reverse(); renderStops(); };
+$('gSteps').oninput = $('gSpace').onchange = $('gHue').onchange = updateGrad;
+$('gradPalette').onclick = () => addToPalette([...$('scale').children].map(d => d.textContent));
+renderStops();
+
+console.assert(scale(['#ff0000', '#0000ff'], 3, 'srgb')[1] === '#800080', 'srgb midpoint');
+console.assert(interp('#000000', '#ffffff', .5, 'oklch', 'shorter') === interp('#000000', '#ffffff', .5, 'oklab'), 'grey hue');
+const hueAt = m => toLch(toOklab(interp('#ff0000', '#0000ff', .5, 'oklch', m)))[2];
+console.assert(Math.abs(hueAt('shorter') - hueAt('longer')) > 90, 'hue modes differ');
+</script>
+</body>
+</html>

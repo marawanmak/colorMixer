@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Converter</title>
+<meta name="theme-color" content="#FBF5EA">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div><a href="index.html">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html">Finder</a><a href="picker.html">Picker</a><a href="converter.html" aria-current="page">Converter</a><a href="palette.html">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
+<main>
+  <h1>Color Converter</h1>
+  <p class="sub">แปลงรหัสสีได้ทุกรูปแบบ: HEX, RGB, HSL, OKLCH, OKLab, CIELAB และชื่อสี</p>
+
+  <div class="row">
+    <input type="color" id="pick" aria-label="เลือกจากวงสี">
+    <input class="conv-in" id="src" value="#A7106E" placeholder="#A7106E, rgb(…), hsl(…), oklch(…), navy, ครีม" aria-label="รหัสสีที่จะแปลง" autocomplete="off" spellcheck="false">
+  </div>
+  <p class="hint" id="msg"></p>
+
+  <div class="conv">
+    <div class="swatch" id="swatch"></div>
+    <dl id="out"></dl>
+  </div>
+  <div class="actions"><button id="save">+ เพิ่มลง Palette</button></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+const num = (v, d) => +v.toFixed(d);
+
+// oklch()/oklab() parsed here so out-of-sRGB colors keep their real values; everything else via colorFromText
+function parseInput(text) {
+  const t = text.trim().toLowerCase();
+  const m = t.match(/^ok(lch|lab)\(\s*([-\d.]+%?)[\s,]+([-\d.]+%?)[\s,]+([-\d.]+(?:deg)?%?)\s*(?:\/\s*[\d.]+%?\s*)?\)$/);
+  if (m) {
+    const v = (s, pct) => s.endsWith('%') ? parseFloat(s) / 100 * pct : parseFloat(s);
+    const L = v(m[2], 1);
+    const lab = m[1] === 'lch'
+      ? (() => { const C = v(m[3], .4), h = parseFloat(m[4]) * Math.PI / 180; return [L, C * Math.cos(h), C * Math.sin(h)]; })()
+      : [L, v(m[3], .4), v(m[4], .4)];
+    if (lab.some(isNaN) || L < 0 || L > 1) return null;
+    return { lab, hex: fromOklab(lab).toUpperCase(), inGamut: inSrgb(lab) };
+  }
+  const hex = colorFromText(text);
+  return hex && { lab: toOklab(hex), hex: hex.toUpperCase(), inGamut: true };
+}
+
+function convert() {
+  const c = parseInput($('src').value);
+  $('out').innerHTML = '';
+  $('save').hidden = !c;
+  if (!c) { $('msg').textContent = $('src').value.trim() ? 'อ่านรหัสสีนี้ไม่ได้ ลองรูปแบบ #A7106E, rgb(167 16 110), oklch(0.48 0.19 351) หรือชื่อสี' : ''; return; }
+  const { lab, hex, inGamut } = c, rgb = toRgb(hex), [h, s, l] = hslOf(rgb);
+  let [L, C, H] = toLch(lab); if (C < 5e-4) { C = 0; H = 0; }
+  const [cl, ca, cb] = toLab(hex);
+  $('swatch').style.background = hex;
+  $('pick').value = hex.toLowerCase();
+  $('msg').textContent = inGamut ? '' : `สีนี้สดเกินกว่าที่จอทั่วไป (sRGB) แสดงได้ ค่า HEX, RGB, HSL และ CIELAB จึงเป็นสีที่ใกล้ที่สุดแทน`;
+  [
+    ['HEX', hex],
+    ['RGB', `rgb(${rgb.join(', ')})`],
+    ['HSL', `hsl(${Math.round(h)}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)`],
+    ['OKLCH', `oklch(${num(L, 3)} ${num(C, 3)} ${num(H, 1)})`],
+    ['OKLab', `oklab(${num(lab[0], 3)} ${num(lab[1], 3)} ${num(lab[2], 3)})`],
+    ['CIELAB', `lab(${num(cl, 1)} ${num(ca, 1)} ${num(cb, 1)})`],
+  ].forEach(([k, v]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k; dd.textContent = v; dd.title = 'คลิกเพื่อคัดลอก'; dd.tabIndex = 0;
+    dd.onclick = () => copy(v);
+    dd.onkeydown = e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), copy(v));
+    $('out').append(dt, dd);
+  });
+}
+
+const fromUrl = new URLSearchParams(location.search).get('c');
+if (fromUrl) $('src').value = fromUrl;
+$('src').oninput = convert;
+$('pick').oninput = () => { $('src').value = $('pick').value.toUpperCase(); convert(); };
+$('save').onclick = () => { const c = parseInput($('src').value); c && addToPalette([c.hex]); };
+convert();
+
+console.assert(parseInput('#A7106E').hex === '#A7106E' && parseInput('rgb(167 16 110)').hex === '#A7106E' && parseInput('ครีม').hex === '#F2E3C6', 'parse basic');
+console.assert(parseInput('oklch(0.6279 0.2577 29.23)').hex === '#FF0000' && parseInput('oklch(62.79% 0.2577 29.23deg)').hex === '#FF0000', 'parse oklch');
+console.assert(!parseInput('oklch(0.7 0.35 145)').inGamut && parseInput('oklch(0.7 0.1 145)').inGamut, 'gamut flag');
+console.assert(parseInput('oklab(0.6279 0.2249 0.1258)').hex === '#FF0000' && !parseInput('nope') && !parseInput('oklch(2 0 0)'), 'parse oklab / invalid');
+</script>
+</body>
+</html>

@@ -4,91 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Color Mixer</title>
-<style>
-  :root { --ink:#111; --mute:#888; --line:#e6e6e6; --bg:#fafafa; }
-  * { box-sizing:border-box; margin:0; }
-  body { font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
-  main { max-width:720px; margin:0 auto; padding:64px 24px; }
-  h1 { font-weight:500; font-size:28px; letter-spacing:-.02em; }
-  p.sub { color:var(--mute); margin:4px 0 48px; }
-  h2 { font-weight:500; font-size:13px; color:var(--mute); margin:48px 0 16px; }
-  .row { display:flex; align-items:center; gap:16px; padding:12px 0; border-bottom:1px solid var(--line); }
-  input[type=color] { width:40px; height:40px; border:0; padding:0; background:none; cursor:pointer; }
-  input[type=color]::-webkit-color-swatch-wrapper { padding:0; }
-  input[type=color]::-webkit-color-swatch { border:1px solid var(--line); border-radius:50%; }
-  input[type=color]::-moz-color-swatch { border:1px solid var(--line); border-radius:50%; }
-  input.hex { width:88px; font:inherit; font-family:ui-monospace, monospace; text-transform:uppercase; border:0; border-bottom:1px solid transparent; background:none; padding:2px 0; }
-  input.hex:focus { outline:none; border-color:var(--ink); }
-  input[type=range] { flex:1; accent-color:var(--ink); }
-  .pct { width:40px; text-align:right; color:var(--mute); font-variant-numeric:tabular-nums; }
-  button { font:inherit; background:none; border:0; color:var(--mute); cursor:pointer; padding:4px 8px; }
-  button:hover, button:focus-visible { color:var(--ink); }
-  .add { margin-top:12px; padding-left:0; }
-  .result { display:flex; gap:24px; align-items:center; }
-  .swatch { width:160px; height:160px; border-radius:4px; border:1px solid var(--line); flex:none; }
-  .codes div { font-family:ui-monospace, monospace; cursor:pointer; padding:2px 0; }
-  .codes div:hover { text-decoration:underline; }
-  .codes small { display:block; color:var(--mute); font-family:system-ui, sans-serif; margin-top:8px; }
-  .strip { display:flex; height:72px; border-radius:4px; overflow:hidden; border:1px solid var(--line); }
-  .strip div { flex:1; cursor:pointer; position:relative; }
-  .strip div:hover::after { content:attr(data-hex); position:absolute; bottom:6px; left:50%; transform:translateX(-50%); font:11px ui-monospace, monospace; background:#fff; padding:1px 4px; border-radius:2px; }
-  .steps { display:flex; align-items:center; gap:16px; margin-bottom:16px; color:var(--mute); }
-  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:6px 14px; border-radius:4px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
-  .toast.on { opacity:1; }
-  @media (max-width:520px) { .result { flex-direction:column; align-items:flex-start; } .swatch { width:100%; height:120px; } }
-</style>
+<meta name="theme-color" content="#FBF5EA">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<nav><div><a href="index.html" aria-current="page">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
 <main>
   <h1>Color Mixer</h1>
   <p class="sub">เลือกสีได้อิสระ ปรับสัดส่วน แล้วดูผลลัพธ์การผสม</p>
 
   <h2>สี</h2>
   <div id="list"></div>
-  <button class="add" id="add">+ เพิ่มสี</button>
+  <div class="actions"><button id="add">+ เพิ่มสี</button></div>
 
   <h2>ผลลัพธ์</h2>
   <div class="result">
     <div class="swatch" id="swatch"></div>
     <div class="codes" id="codes"></div>
   </div>
+  <div class="actions">
+    <button id="saveMix">+ เพิ่มสีผลลัพธ์ลง Palette</button>
+    <a href="palette-generator.html">→ สร้าง Palette จากสีนี้</a>
+  </div>
 
   <h2>ไล่ระดับระหว่างสี</h2>
   <label class="steps">ขั้น <input type="range" id="steps" min="2" max="20" value="9"> <span id="stepsVal"></span></label>
   <div class="strip" id="strip"></div>
+  <div class="actions"><button id="saveStrip">+ เพิ่มทั้งแถบลง Palette</button></div>
 </main>
-<div class="toast" id="toast">คัดลอกแล้ว</div>
-
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
 <script>
-const $ = id => document.getElementById(id);
 let colors = [{ hex:'#ff0000', amt:50 }, { hex:'#0000ff', amt:50 }];
-
-const toRgb = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
-const toHex = rgb => '#' + rgb.map(v => Math.round(v).toString(16).padStart(2,'0')).join('');
-const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-
-function toHsl([r, g, b]) {
-  r /= 255; g /= 255; b /= 255;
-  const max = Math.max(r,g,b), min = Math.min(r,g,b), l = (max + min) / 2, d = max - min;
-  let h = 0, s = 0;
-  if (d) {
-    s = d / (1 - Math.abs(2*l - 1));
-    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    h = (h * 60 + 360) % 360;
-  }
-  return `hsl(${Math.round(h)}, ${Math.round(s*100)}%, ${Math.round(l*100)}%)`;
-}
 
 // weighted average of RGB channels, same model as colordesigner's mixer
 function mix(list) {
   const total = list.reduce((s, c) => s + c.amt, 0) || 1;
   return list.reduce((acc, c) => acc.map((v, i) => v + toRgb(c.hex)[i] * c.amt / total), [0,0,0]);
-}
-
-function copy(text) {
-  navigator.clipboard?.writeText(text);
-  $('toast').classList.add('on');
-  setTimeout(() => $('toast').classList.remove('on'), 900);
 }
 
 function renderList() {
@@ -103,11 +56,7 @@ function renderList() {
       <span class="pct"></span>
       <button aria-label="ลบสีที่ ${i+1}" ${colors.length < 3 ? 'hidden' : ''}>✕</button>`;
     const [pick, hex, range, , del] = row.children;
-    pick.oninput = () => { c.hex = hex.value = pick.value; update(); };
-    hex.oninput = () => {
-      const v = (hex.value.startsWith('#') ? '' : '#') + hex.value.trim();
-      if (/^#[0-9a-f]{6}$/i.test(v)) { c.hex = pick.value = v.toLowerCase(); update(); }
-    };
+    bindColorInputs(pick, hex, v => { c.hex = v; update(); });
     range.oninput = () => { c.amt = +range.value; update(); };
     del.onclick = () => { colors.splice(i, 1); renderList(); };
     $('list').append(row);
@@ -120,6 +69,7 @@ function update() {
   [...$('list').children].forEach((row, i) => row.querySelector('.pct').textContent = Math.round(colors[i].amt / total * 100) + '%');
 
   const rgb = mix(colors), hex = toHex(rgb);
+  try { localStorage.setItem('lastMix', hex); } catch {}  // Palette Generator starts from this color
   $('swatch').style.background = hex;
   $('codes').innerHTML = '';
   [hex.toUpperCase(), `rgb(${rgb.map(Math.round).join(', ')})`, toHsl(rgb)].forEach(t => {
@@ -135,23 +85,20 @@ function update() {
   $('strip').innerHTML = '';
   for (let k = 0; k < n; k++) {
     const t = k / (n - 1) * (pts.length - 1), i = Math.min(Math.floor(t), pts.length - 2);
-    const h = toHex(lerp(pts[i], pts[i+1], t - i));
+    const h = toHex(lerp(pts[i], pts[i+1], t - i)).toUpperCase();
     const d = document.createElement('div');
-    d.style.background = h; d.dataset.hex = h.toUpperCase(); d.onclick = () => copy(h.toUpperCase());
+    d.style.background = h; d.dataset.hex = h; d.onclick = () => copy(h);
     $('strip').append(d);
   }
 }
 
-$('add').onclick = () => {
-  colors.push({ hex: toHex([0,0,0].map(() => Math.random() * 255)), amt:50 });
-  renderList();
-};
+$('add').onclick = () => { colors.push({ hex: randomHex(), amt:50 }); renderList(); };
 $('steps').oninput = update;
+$('saveMix').onclick = () => addToPalette([toHex(mix(colors))]);
+$('saveStrip').onclick = () => addToPalette([...$('strip').children].map(d => d.dataset.hex));
 renderList();
 
-// self-check
 console.assert(toHex(mix([{hex:'#ff0000',amt:1},{hex:'#0000ff',amt:1}])) === '#800080', 'mix red+blue');
-console.assert(toHsl([255,0,0]) === 'hsl(0, 100%, 50%)', 'hsl red');
 </script>
 </body>
 </html>

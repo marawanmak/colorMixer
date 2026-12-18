@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Finder</title>
+<meta name="theme-color" content="#FBF5EA">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div><a href="index.html">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html" aria-current="page">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
+<main>
+  <h1>Color Finder</h1>
+  <p class="sub">พิมพ์ชื่อสี แล้วรับรายการสีในเฉดนั้น เรียงตามความใกล้เคียง (ΔE2000)</p>
+
+  <form class="finder" id="form">
+    <input type="search" id="q" placeholder="เช่น สีครีม, เขียว 7, navy, #A7106E" aria-label="ชื่อสี" autocomplete="off">
+    <span class="num" aria-label="จำนวนสี"><button type="button" id="nMinus" aria-label="ลดจำนวน">−</button><input type="number" id="n" min="1" max="30" value="5" aria-label="จำนวนสี"><button type="button" id="nPlus" aria-label="เพิ่มจำนวน">+</button></span>
+    <button id="go">ค้นหา</button>
+    <button type="button" id="dice" title="สุ่มสีอ้างอิงใหม่ ตามตัวเลือกความสว่าง">สุ่มสี</button>
+  </form>
+  <div class="lum" role="group" aria-label="ความสว่าง">
+    <span>ความสว่าง</span>
+    <button type="button" data-lum="all" aria-pressed="true">ทั้งหมด</button>
+    <button type="button" data-lum="light" aria-pressed="false" title="สีอ่อน ความสว่างสูง">Light</button>
+    <button type="button" data-lum="bright" aria-pressed="false" title="สีสด ความอิ่มตัวสูง">Bright</button>
+    <button type="button" data-lum="dark" aria-pressed="false" title="สีเข้ม ความสว่างต่ำ">Dark</button>
+    <button type="button" data-lum="random" aria-pressed="false" title="สุ่มสีในเฉดนี้ กดซ้ำเพื่อสุ่มใหม่">Random</button>
+  </div>
+  <p class="hint" id="msg"></p>
+  <div class="chips" id="chips"></div>
+
+  <h2 id="resTitle" hidden>ผลลัพธ์</h2>
+  <div class="found" id="found"></div>
+  <div class="actions" id="foundActions" hidden><button id="foundPalette">+ เพิ่มทั้งหมดลง Palette</button></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+// modifiers: [lightness shift, chroma factor]
+const MODS = { 'อ่อน':[.15, .7], 'เข้ม':[-.15, 1], 'สด':[0, 1.4], 'หม่น':[0, .45], 'พาสเทล':[.12, .5], 'pastel':[.12, .5] };
+
+
+// "สีเขียวอ่อน 7" -> { hex, count: 7 }
+function resolve(query) {
+  let q = query.trim().toLowerCase(), count = null;
+  const m = q.match(/^(.*?)\s+(\d+)$/);
+  if (m) { q = m[1]; count = +m[2]; }
+  q = q.replace(/^สี/, '').replace(/\s+/g, ' ').trim();
+  let mod = null;
+  for (const k in MODS) if (q.endsWith(k) && !THAI[q] && q !== k) { mod = MODS[k]; q = q.slice(0, -k.length).trim(); break; }
+  for (const k in MODS) if (!mod && q.startsWith(k + ' ')) { mod = MODS[k]; q = q.slice(k.length).trim(); }
+  let hex = THAI[q.replace(/\s/g, '')] || parseColor(q) || parseColor(q.replace(/\s/g, ''));
+  if (!hex) return { count };
+  if (mod) { const [L, C, h] = toLch(toOklab(hex)); hex = fromLch([Math.min(.97, Math.max(.12, L + mod[0])), C * mod[1], h]); }
+  return { hex: hex.toUpperCase(), count };
+}
+
+// luminosity filters on OKLCH lightness L / chroma C of a candidate (C0 = chroma of the reference)
+const LUM = {
+  all:    () => true,
+  light:  ([L]) => L >= .75,
+  bright: ([L, C], C0) => L >= .45 && L <= .9 && (C0 < .02 ? L >= .6 : C >= C0 * 1.1),
+  dark:   ([L]) => L <= .45,
+  random: () => true,
+};
+
+// candidates in the reference's hue family in OKLCH, filtered by luminosity, then picked nearest-first by ΔE2000
+// (random: shuffled within ΔE 25), each at least MIN_GAP apart so no two look alike
+const MIN_GAP = 4;
+function shades(base, n, lum = 'all') {
+  const [L0, C0, h0] = toLch(toOklab(base)), lab0 = toLab(base), cands = [];
+  const add = (L, C, h) => {
+    const hex = fromLch([L, C, h]), back = toLch(toOklab(hex));
+    if (Math.abs(back[0] - L) > .01 || Math.abs(back[1] - C) > .01) return;  // clipped by the sRGB gamut: not the color we asked for
+    if (LUM[lum]([L, C], C0)) cands.push([hex, deltaE(lab0, toLab(hex))]);
+  };
+  for (let L = .1; L <= .975; L += .025)
+    if (C0 < .02) { for (const C of [0, .005, .01, .02, .03]) for (let h = 0; h < 360; h += 30) add(L, C, h); }  // greys/whites: tint in any hue
+    else for (let f = .2; f <= 1.601; f += .1) for (let dh = -15; dh <= 15; dh += 5) add(L, C0 * f, h0 + dh);
+  const order = lum === 'random'
+    ? cands.filter(c => c[1] <= 25).map(c => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map(c => c[1])
+    : cands.sort((a, b) => a[1] - b[1]);
+  const picked = lum !== 'random' && LUM[lum]([L0, C0], C0) ? [[base.toLowerCase(), 0]] : [];  // reference first when it fits the filter
+  for (const [hex, d] of order) {
+    if (picked.length >= n) break;
+    const lab = toLab(hex);
+    if (hex !== base.toLowerCase() && picked.every(([p]) => deltaE(toLab(p), lab) >= MIN_GAP)) picked.push([hex, d]);
+  }
+  return lum === 'random' ? picked.sort((a, b) => a[1] - b[1]) : picked;
+}
+
+function search(e) {
+  e?.preventDefault();
+  const q = $('q').value;
+  if (!q.trim()) return;
+  const { hex, count } = resolve(q);
+  const n = Math.min(30, Math.max(1, count || manualN));  // a number in the query counts for this search only
+  $('n').value = n;
+  $('found').innerHTML = '';
+  $('resTitle').hidden = $('foundActions').hidden = !hex;
+  if (!hex) { $('msg').textContent = `ไม่รู้จัก "${q.trim()}" ลองชื่อสีด้านล่าง ชื่อภาษาอังกฤษ หรือรหัส HEX`; return; }
+  const list = shades(hex, n, lum);
+  $('msg').textContent = `สีอ้างอิง ${hex} · ${list.length} สี` + (list.length < n ? ` (เฉดนี้มีสี${lum === 'all' ? '' : 'แบบ ' + lum + ' '}ที่แยกความต่างได้เท่านี้)` : '');
+  list.forEach(([h, d]) => {
+    const H = h.toUpperCase(), f = document.createElement('figure');
+    f.innerHTML = `<div class="chip" style="background:${H}" title="คลิกเพื่อคัดลอก"></div><figcaption>${H}<small>${d ? 'ΔE ' + d.toFixed(1) : 'สีอ้างอิง'}</small></figcaption>`;
+    f.querySelector('.chip').onclick = () => copy(H);
+    $('found').append(f);
+  });
+}
+
+// random reference color in OKLCH; lightness/chroma ranges follow the luminosity filter
+function randomPick(mode = lum) {
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const [L, C] = { light:[rnd(.8, .95), rnd(.03, .12)], bright:[rnd(.6, .8), rnd(.15, .3)], dark:[rnd(.25, .45), rnd(.04, .15)] }[mode] || [rnd(.35, .9), rnd(.03, .25)];
+  const h = rnd(0, 360);
+  let c = C;
+  while (c > 0 && !inSrgb([L, c * Math.cos(h * Math.PI / 180), c * Math.sin(h * Math.PI / 180)])) c -= .005;  // shrink chroma into the sRGB gamut
+  return fromLch([L, Math.max(0, c), h]).toUpperCase();
+}
+
+let manualN = 5, lum = 'all';
+$('dice').onclick = () => { $('q').value = randomPick() + ($('q').value.match(/\s+\d+\s*$/)?.[0] || ''); search(); };
+document.querySelectorAll('.lum button').forEach(b => b.onclick = () => {
+  lum = b.dataset.lum;
+  document.querySelectorAll('.lum button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  if ($('q').value.trim()) search();  // pressing Random again re-rolls
+});
+$('form').onsubmit = search;
+const setN = v => { manualN = Math.min(30, Math.max(1, v || 5)); $('n').value = manualN; if ($('found').children.length) { $('q').value = $('q').value.replace(/\s+\d+\s*$/, ''); search(); } };
+const nBy = k => setN(+$('n').value + k);
+$('nMinus').onclick = () => nBy(-1);
+$('nPlus').onclick = () => nBy(1);
+$('n').onchange = () => setN(+$('n').value);
+$('foundPalette').onclick = () => addToPalette([...$('found').querySelectorAll('figcaption')].map(c => c.firstChild.textContent));
+['ครีม', 'เขียว', 'ชมพู', 'น้ำเงิน', 'เลือดหมู', 'มิ้นท์', 'พีช', 'กรมท่า', 'ฟ้าอ่อน', 'navy'].forEach(w => {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = w;
+  b.onclick = () => { $('q').value = w; search(); };
+  $('chips').append(b);
+});
+
+console.assert(resolve('สีเขียว 7').count === 7 && resolve('สีเขียว 7').hex === '#2E9D3A', 'thai + count');
+console.assert(resolve('navy').hex === '#000080' && resolve('#a7106e').hex === '#A7106E' && !resolve('ไม่มีสีนี้').hex, 'css names / hex / unknown');
+console.assert(toLch(toOklab(resolve('ชมพูอ่อน').hex))[0] > toLch(toOklab(resolve('ชมพู').hex))[0], 'modifier อ่อน is lighter');
+console.assert(resolve('เหลืองอ่อน').hex === '#FFF59D', 'dictionary beats modifier');
+for (const k of ['light', 'bright', 'dark', 'random']) {
+  const [, C0] = toLch(toOklab('#2E9D3A')), got = shades('#2E9D3A', 6, k);
+  const fits = ([L, C]) => [[L, C], [L + .01, C], [L - .01, C], [L, C + .01]].some(v => LUM[k](v, C0));  // hex rounding moves L/C slightly
+  console.assert(got.length === 6 && got.every(([h]) => fits(toLch(toOklab(h)))), 'luminosity ' + k);
+}
+console.assert(shades('#F2E3C6', 5, 'dark').length === 5 && shades('#FFFFFF', 5, 'light').length === 5, 'light base -> dark / white -> light');
+for (const k of ['all', 'light', 'bright', 'dark', 'random']) for (let i = 0; i < 20; i++) {
+  const [L] = toLch(toOklab(randomPick(k)));
+  console.assert(isHex(randomPick(k)) && (k !== 'light' || L > .78) && (k !== 'dark' || L < .47), 'randomPick ' + k);
+}
+const s7 = shades('#2E9D3A', 7);
+console.assert(s7.length === 7 && s7[0][1] === 0 && s7.every(([a], i) => s7.every(([b], j) => i === j || deltaE(toLab(a), toLab(b)) >= MIN_GAP)), 'shades distinct');
+</script>
+</body>
+</html>

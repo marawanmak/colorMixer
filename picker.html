@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Picker</title>
+<meta name="theme-color" content="#FBF5EA">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div><a href="index.html">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html">Finder</a><a href="picker.html" aria-current="page">Picker</a><a href="converter.html">Converter</a><a href="palette.html">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
+<main>
+  <h1>Color Picker</h1>
+  <p class="sub">อัปโหลดรูป แล้วแตะหรือคลิกจุดที่ต้องการรู้สี รูปจะไม่ถูกส่งออกจากเครื่องนี้</p>
+
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept="image/*" hidden>
+    <span id="dropText">เลือกรูป · ลากรูปมาวาง · หรือวางจากคลิปบอร์ด (Ctrl+V)</span>
+  </label>
+  <p class="hint" id="msg"></p>
+
+  <div id="stage" hidden>
+    <div class="steps">
+      <span>ขนาดจุดเก็บสี</span>
+      <select id="size" aria-label="ขนาดจุดเก็บสี">
+        <option value="1">1 px</option>
+        <option value="3" selected>เฉลี่ย 3×3</option>
+        <option value="5">เฉลี่ย 5×5</option>
+        <option value="11">เฉลี่ย 11×11</option>
+      </select>
+      <button type="button" id="change">เปลี่ยนรูป</button>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="img" aria-label="รูปที่อัปโหลด แตะเพื่อเลือกสี"></canvas>
+      <span class="marker" id="marker" hidden></span>
+      <span class="loupe" id="loupe" hidden></span>
+    </div>
+
+    <h2>สีที่เลือก</h2>
+    <div class="conv">
+      <div class="swatch" id="swatch"></div>
+      <dl id="out"></dl>
+    </div>
+    <div class="actions">
+      <button id="save">+ เพิ่มลง Palette</button>
+      <a id="toConverter" href="converter.html">→ เปิดใน Converter</a>
+    </div>
+
+    <h2>สีที่เก็บไว้จากรูปนี้</h2>
+    <div class="palette" id="picked"></div>
+    <div class="actions"><button id="pickedPalette">+ เพิ่มทั้งหมดลง Palette</button></div>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+const canvas = $('img'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+const MAX_SIDE = 4096;  // shortcut: bigger photos are scaled down to this before sampling; raise if exact pixels of huge images matter
+let current = null, picked = [], last = null;
+
+function load(file) {
+  if (!file || !file.type.startsWith('image/')) { $('msg').textContent = 'ไฟล์นี้ไม่ใช่รูปภาพ'; return; }
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    canvas.width = Math.round(img.naturalWidth * k); canvas.height = Math.round(img.naturalHeight * k);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    picked = []; renderPicked(); $('marker').hidden = true;
+    $('stage').hidden = false; $('drop').hidden = true;
+    $('msg').textContent = `${file.name} · ${img.naturalWidth}×${img.naturalHeight}` + (k < 1 ? ` (ย่อเป็น ${canvas.width}×${canvas.height} เพื่อความเร็ว)` : '');
+    pick(canvas.width / 2, canvas.height / 2, false);  // show the center color right away
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); $('msg').textContent = 'เปิดรูปนี้ไม่ได้ ลองไฟล์ JPG, PNG, WebP หรือ GIF'; };
+  img.src = url;
+}
+
+// average of a size×size square around (x, y), clamped to the image edges
+function sample(x, y) {
+  const n = +$('size').value, r = n >> 1;
+  const x0 = Math.max(0, Math.floor(x) - r), y0 = Math.max(0, Math.floor(y) - r);
+  const w = Math.min(canvas.width, Math.floor(x) + r + 1) - x0, h = Math.min(canvas.height, Math.floor(y) + r + 1) - y0;
+  const d = ctx.getImageData(x0, y0, w, h).data, sum = [0, 0, 0];
+  let count = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; count++; }
+  return count ? toHex(sum.map(v => v / count)).toUpperCase() : null;  // fully transparent area has no color
+}
+
+// pointer position -> image pixel
+function toImage(e) {
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height, e.clientX - r.left, e.clientY - r.top];
+}
+
+function show(hex) {
+  current = hex;
+  $('save').hidden = !hex;
+  $('out').innerHTML = '';
+  $('swatch').style.background = hex || 'transparent';
+  if (!hex) { $('out').innerHTML = '<dd>จุดนี้โปร่งใส ไม่มีสี</dd>'; return; }
+  const rgb = toRgb(hex), [h, s, l] = hslOf(rgb), [L, C, H] = toLch(toOklab(hex));
+  [['HEX', hex], ['RGB', `rgb(${rgb.join(', ')})`], ['HSL', `hsl(${Math.round(h)}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)`],
+   ['OKLCH', `oklch(${+L.toFixed(3)} ${C < 5e-4 ? 0 : +C.toFixed(3)} ${C < 5e-4 ? 0 : +H.toFixed(1)})`]].forEach(([k, v]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k; dd.textContent = v; dd.title = 'คลิกเพื่อคัดลอก'; dd.tabIndex = 0;
+    dd.onclick = () => copy(v);
+    dd.onkeydown = e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), copy(v));
+    $('out').append(dt, dd);
+  });
+  $('toConverter').href = 'converter.html?c=' + encodeURIComponent(hex);
+}
+
+function pick(x, y, keep = true) {
+  last = [x, y];
+  const hex = sample(x, y);
+  show(hex);
+  const r = canvas.getBoundingClientRect();
+  Object.assign($('marker').style, { left: x * r.width / canvas.width + 'px', top: y * r.height / canvas.height + 'px' });
+  $('marker').hidden = !keep;
+  if (keep && hex && !picked.includes(hex)) { picked.push(hex); renderPicked(); }
+}
+
+function renderPicked() {
+  $('picked').innerHTML = picked.length ? '' : '<p class="empty">แตะที่รูปเพื่อเก็บสี</p>';
+  $('pickedPalette').hidden = !picked.length;
+  picked.forEach((h, i) => {
+    const f = document.createElement('figure');
+    f.innerHTML = `<div class="chip" style="background:${h}" title="คลิกเพื่อดูรหัสสี"></div><figcaption>${h}</figcaption><button aria-label="ลบ ${h}">✕</button>`;
+    f.querySelector('.chip').onclick = () => show(h);
+    f.querySelector('button').onclick = () => { picked.splice(i, 1); renderPicked(); };
+    $('picked').append(f);
+  });
+}
+
+// hover (mouse) or drag (finger) shows a live loupe; click / tap stores the color
+canvas.onpointermove = e => {
+  const [x, y, cx, cy] = toImage(e), hex = sample(x, y);
+  const w = canvas.getBoundingClientRect().width;
+  // keep the label inside the image: clamp sideways, flip below the pointer near the top edge
+  Object.assign($('loupe').style, { left: Math.min(w - 50, Math.max(50, cx)) + 'px', top: cy + 'px', background: hex || 'transparent' });
+  $('loupe').classList.toggle('below', cy < 48);
+  $('loupe').textContent = hex || '';
+  $('loupe').style.color = hex ? textOn(hex) : 'inherit';
+  $('loupe').hidden = false;
+};
+canvas.onpointerleave = () => $('loupe').hidden = true;
+canvas.onclick = e => { const [x, y] = toImage(e); pick(x, y); $('loupe').hidden = true; };
+
+$('file').onchange = () => load($('file').files[0]);
+$('change').onclick = () => $('file').click();
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = e => { e.preventDefault(); $('drop').classList.remove('over'); load(e.dataTransfer.files[0]); };
+addEventListener('paste', e => { const f = [...e.clipboardData.files].find(f => f.type.startsWith('image/')); f && load(f); });
+$('size').onchange = () => last && show(sample(...last));  // re-sample the same spot
+$('save').onclick = () => current && addToPalette([current]);
+$('pickedPalette').onclick = () => addToPalette(picked);
+renderPicked();
+</script>
+</body>
+</html>

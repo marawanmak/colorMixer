@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palette Generator</title>
+<meta name="theme-color" content="#FBF5EA">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div><a href="index.html">Mixer</a><a href="palette-generator.html" aria-current="page">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
+<main>
+  <h1>Palette Generator</h1>
+  <p class="sub">สร้างชุดสีอัตโนมัติจากสีหลัก ล็อกสีที่ชอบ แล้วสร้างใหม่ได้เรื่อย ๆ</p>
+
+  <label class="steps">แบบ
+    <select id="mode">
+      <option value="random">สุ่ม</option>
+      <option value="analogous" selected>Analogous</option>
+      <option value="complementary">Complementary</option>
+      <option value="triadic">Triadic</option>
+      <option value="shades">Shades</option>
+    </select>
+  </label>
+  <div class="row" id="baseRow">
+    <input type="color" id="basePick" aria-label="สีหลัก">
+    <input class="hex" id="baseHex" maxlength="7" aria-label="รหัสสีหลัก">
+    <span class="spacer"></span>
+    <span class="pct" style="width:auto">สีหลัก (เริ่มจากสีผสมล่าสุด)</span>
+  </div>
+
+  <h2>ชุดสี</h2>
+  <div class="gen" id="gen"></div>
+  <div class="actions">
+    <button id="regen">สร้างใหม่</button>
+    <button id="genAdd">+ เพิ่มสี</button>
+    <button id="genPalette">+ เพิ่มทั้งชุดลง Palette</button>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+let base = '#800080';
+try { if (isHex(localStorage.getItem('lastMix'))) base = localStorage.getItem('lastMix'); } catch {}
+$('basePick').value = $('baseHex').value = base;
+bindColorInputs($('basePick'), $('baseHex'), v => { base = v; generate(); });
+
+// n colors (default 4); locked ones survive regeneration
+let gen = Array.from({ length: 4 }, () => ({ hex: '#000000', locked: false }));
+
+function harmony(mode, i, n) {
+  const [h, s, l] = hslOf(toRgb(base)), rnd = (a, b) => a + Math.random() * (b - a);
+  if (mode === 'random') return fromHsl(rnd(0, 360), rnd(.35, .9), rnd(.25, .8));
+  if (mode === 'shades') return fromHsl(h, s, .15 + .7 * i / Math.max(1, n - 1));
+  const step = { analogous: 30, complementary: 180, triadic: 120 }[mode];
+  const turns = mode === 'analogous' ? 1 : 360 / step;  // hues per lightness round
+  const hue = mode === 'analogous' ? h + (i - (n - 1) / 2) * step : h + (i % turns) * step;
+  const round = mode === 'analogous' ? 0 : Math.floor(i / turns);
+  return fromHsl(hue, s, l + (round % 2 ? -1 : 1) * Math.ceil(round / 2) * .15);
+}
+
+function generate() {
+  $('baseRow').hidden = $('mode').value === 'random';
+  gen.forEach((c, i) => { if (!c.locked) c.hex = harmony($('mode').value, i, gen.length); });
+  renderGen();
+}
+
+function renderGen() {
+  $('gen').innerHTML = '';
+  gen.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.style.background = c.hex; d.style.color = textOn(c.hex);
+    d.innerHTML = `<span>${c.hex.toUpperCase()}</span>
+      <button aria-pressed="${c.locked}" aria-label="ล็อกสี ${c.hex}">${c.locked ? 'ล็อกแล้ว' : 'ล็อก'}</button>
+      <button aria-label="ลบสี ${c.hex}" ${gen.length < 3 ? 'hidden' : ''}>✕</button>`;
+    const [, lock, del] = d.children;
+    d.onclick = () => copy(c.hex.toUpperCase());
+    lock.onclick = e => { e.stopPropagation(); c.locked = !c.locked; renderGen(); };
+    del.onclick = e => { e.stopPropagation(); gen.splice(i, 1); generate(); };
+    $('gen').append(d);
+  });
+  $('genAdd').hidden = gen.length >= 10;
+}
+
+$('regen').onclick = generate;
+$('mode').onchange = generate;
+$('genAdd').onclick = () => { gen.push({ hex: '#000000', locked: false }); generate(); };
+$('genPalette').onclick = () => addToPalette(gen.map(c => c.hex));
+generate();
+</script>
+</body>
+</html>
