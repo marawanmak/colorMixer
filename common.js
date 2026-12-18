@@ -110,7 +110,13 @@ function applyTheme() {
   return dark;
 }
 addEventListener('DOMContentLoaded', () => {
-  applyTheme();
+  applyTheme();  // first: it gives the toggle its symbol, and so its width
+  const cur = document.querySelector('nav [aria-current=page]'), row = cur?.parentElement;
+  // narrow screens: center the current page in the part of the row the pinned toggle leaves free
+  if (row && row.scrollWidth > row.clientWidth) {
+    const free = row.clientWidth - $('themeToggle').offsetWidth, left = cur.offsetLeft - row.offsetLeft;
+    row.scrollLeft = Math.max(left - (free - cur.offsetWidth) / 2, left + cur.offsetWidth + 4 - free);  // centered, but never under the toggle
+  }
   $('themeToggle').onclick = () => {
     const next = applyTheme() ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
@@ -119,6 +125,13 @@ addEventListener('DOMContentLoaded', () => {
   };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 });
+
+// staggered entrance for freshly rendered items (durations from the phi scale); skipped when the user asks for less motion
+function reveal(els) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  [...els].forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(9px) scale(.97)' }, { opacity: 1, transform: 'none' }],
+    { duration: 382, delay: i * 39, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' }));
+}
 
 function toast(msg) {
   $('toast').textContent = msg;

@@ -3,102 +3,97 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Color Mixer</title>
+<title>ColorTools</title>
+<meta name="description" content="ชุดเครื่องมือสีแบบมินิมอล: ผสมสี สร้างชุดสี ไล่ระดับ ค้นหาเฉด ดูดสีจากรูป และแปลงรหัสสี">
 <meta name="theme-color" content="#FBF5EA">
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<nav><div><a href="index.html" aria-current="page">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
+<body class="home">
+<nav><div><a href="index.html" class="seal" aria-current="page" title="ColorTools หน้าแรก" aria-label="ColorTools หน้าแรก">色</a><a href="mixer.html">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">Saved</a><button class="theme" id="themeToggle"></button></div></nav>
 <main>
-  <h1>Color Mixer</h1>
-  <p class="sub">เลือกสีได้อิสระ ปรับสัดส่วน แล้วดูผลลัพธ์การผสม</p>
+  <!-- hero: one golden rectangle (φ : 1) cut along the golden spiral -->
+  <section class="hero" aria-labelledby="title">
+    <svg class="hero-art" viewBox="0 0 1618 1000" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <mask id="draw" maskUnits="userSpaceOnUse"><path class="draw" d="M0 1000A1000 1000 0 0 1 1000 0A618 618 0 0 1 1618 618A382 382 0 0 1 1236 1000A236 236 0 0 1 1000 764A146 146 0 0 1 1146 618A90 90 0 0 1 1236 708A56 56 0 0 1 1180 764" pathLength="1" fill="none" stroke="#fff" stroke-width="12"/></mask>
+        <pattern id="paper" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="var(--line)" stroke-width="1"/></pattern>
+        <pattern id="paper100" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="var(--line)" stroke-width="2.5"/></pattern>
+        <!-- sashiko jujizashi: running stitches that leave every crossing open -->
+        <pattern id="juji" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M3 18h11M22 18h11M18 3v11M18 22v11" stroke="var(--bg)" stroke-width="3" stroke-linecap="round"/></pattern>
+        <pattern id="juji-ink" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M2 12h7M15 12h7M12 2v7M12 15v7" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" opacity=".55"/></pattern>
+      </defs>
+      <rect width="1000" height="1000" fill="url(#paper)"/>
+      <rect width="1000" height="1000" fill="url(#paper100)"/>
+      <rect x="1000" width="618" height="618" fill="var(--primary)" class="blk" style="--d:1"/>
+      <rect x="1000" width="618" height="618" fill="url(#juji)" class="blk" style="--d:1"/>
+      <rect x="1236" y="618" width="382" height="382" fill="var(--ink)" class="blk" style="--d:2"/>
+      <rect x="1236" y="618" width="382" height="382" fill="url(#juji-ink)" class="blk" style="--d:2"/>
+      <circle cx="1427" cy="809" r="118" fill="var(--bg)" class="blk" style="--d:3"/>
+      <circle cx="1427" cy="809" r="44" fill="var(--primary)" class="blk" style="--d:4"/>
+      <rect x="1000" y="764" width="236" height="236" fill="var(--secondary)" opacity=".85" class="blk" style="--d:3"/>
+      <circle cx="1118" cy="882" r="62" fill="var(--bg)" class="blk" style="--d:4"/>
+      <circle cx="1073" cy="691" r="34" fill="var(--primary)" class="blk" style="--d:5"/>
+      <rect x="1146" y="618" width="90" height="90" fill="var(--ink)" class="blk" style="--d:5"/>
+      <rect x="1180" y="708" width="56" height="56" fill="var(--primary)" class="blk" style="--d:6"/>
+      <path d="M1000 0V1000M1000 618H1618M1236 618V1000M1000 764H1236M1146 618V764M1146 708H1236M1180 708V764" stroke="var(--ink)" stroke-width="2" fill="none"/>
+      <path mask="url(#draw)" d="M0 1000A1000 1000 0 0 1 1000 0A618 618 0 0 1 1618 618A382 382 0 0 1 1236 1000A236 236 0 0 1 1000 764A146 146 0 0 1 1146 618A90 90 0 0 1 1236 708A56 56 0 0 1 1180 764" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="14 9" opacity=".7"/>
+      <path d="M10 0v7M20 0v7M30 0v7M40 0v7M50 0v14M60 0v7M70 0v7M80 0v7M90 0v7M100 0v24M110 0v7M120 0v7M130 0v7M140 0v7M150 0v14M160 0v7M170 0v7M180 0v7M190 0v7M200 0v24M210 0v7M220 0v7M230 0v7M240 0v7M250 0v14M260 0v7M270 0v7M280 0v7M290 0v7M300 0v24M310 0v7M320 0v7M330 0v7M340 0v7M350 0v14M360 0v7M370 0v7M380 0v7M390 0v7M400 0v24M410 0v7M420 0v7M430 0v7M440 0v7M450 0v14M460 0v7M470 0v7M480 0v7M490 0v7M500 0v24M510 0v7M520 0v7M530 0v7M540 0v7M550 0v14M560 0v7M570 0v7M580 0v7M590 0v7M600 0v24M610 0v7M620 0v7M630 0v7M640 0v7M650 0v14M660 0v7M670 0v7M680 0v7M690 0v7M700 0v24M710 0v7M720 0v7M730 0v7M740 0v7M750 0v14M760 0v7M770 0v7M780 0v7M790 0v7M800 0v24M810 0v7M820 0v7M830 0v7M840 0v7M850 0v14M860 0v7M870 0v7M880 0v7M890 0v7M900 0v24M910 0v7M920 0v7M930 0v7M940 0v7M950 0v14M960 0v7M970 0v7M980 0v7M990 0v7M0 10h7M0 20h7M0 30h7M0 40h7M0 50h14M0 60h7M0 70h7M0 80h7M0 90h7M0 100h24M0 110h7M0 120h7M0 130h7M0 140h7M0 150h14M0 160h7M0 170h7M0 180h7M0 190h7M0 200h24M0 210h7M0 220h7M0 230h7M0 240h7M0 250h14M0 260h7M0 270h7M0 280h7M0 290h7M0 300h24M0 310h7M0 320h7M0 330h7M0 340h7M0 350h14M0 360h7M0 370h7M0 380h7M0 390h7M0 400h24M0 410h7M0 420h7M0 430h7M0 440h7M0 450h14M0 460h7M0 470h7M0 480h7M0 490h7M0 500h24M0 510h7M0 520h7M0 530h7M0 540h7M0 550h14M0 560h7M0 570h7M0 580h7M0 590h7M0 600h24M0 610h7M0 620h7M0 630h7M0 640h7M0 650h14M0 660h7M0 670h7M0 680h7M0 690h7M0 700h24M0 710h7M0 720h7M0 730h7M0 740h7M0 750h14M0 760h7M0 770h7M0 780h7M0 790h7M0 800h24M0 810h7M0 820h7M0 830h7M0 840h7M0 850h14M0 860h7M0 870h7M0 880h7M0 890h7M0 900h24M0 910h7M0 920h7M0 930h7M0 940h7M0 950h14M0 960h7M0 970h7M0 980h7M0 990h7" stroke="var(--mute)" stroke-width="1.5"/>
+      <rect x="1" y="1" width="1616" height="998" fill="none" stroke="var(--ink)" stroke-width="2"/>
+    </svg>
+    <div class="hero-title">
+      <p class="kicker">色彩道具 · colour tools</p>
+      <h1 id="title">Color<br>Tools</h1>
+      <p class="ratio">1 : 1.618</p>
+    </div>
+    <p class="hero-side" aria-hidden="true">黄金比のいろ道具</p>
+  </section>
 
-  <h2>สี</h2>
-  <div id="list"></div>
-  <div class="actions"><button id="add">+ เพิ่มสี</button></div>
+  <p class="lead">ชุดเครื่องมือสีแบบมินิมอล ผสม สร้าง ไล่ระดับ ค้นหา ดูดสีจากรูป และแปลงรหัสสี ทุกอย่างคำนวณในเบราว์เซอร์ของคุณ</p>
 
-  <h2>ผลลัพธ์</h2>
-  <div class="result">
-    <div class="swatch" id="swatch"></div>
-    <div class="codes" id="codes"></div>
+  <h2 class="stitch-title">เครื่องมือ <span lang="ja">道具</span></h2>
+  <div class="posters" role="list" aria-label="เครื่องมือทั้งหมด">
+    <a role="listitem" style="--i:0" class="poster p1" href="mixer.html">
+      <span class="kanji" aria-hidden="true">混</span>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <b>Mixer</b><small>ผสมสีตามสัดส่วน</small>
+    </a>
+    <a role="listitem" style="--i:1" class="poster p2" href="palette-generator.html">
+      <span class="kanji" aria-hidden="true">生</span>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <b>Generator</b><small>สร้างชุดสีอัตโนมัติ</small>
+    </a>
+    <a role="listitem" style="--i:2" class="poster p3" href="gradient.html">
+      <span class="kanji" aria-hidden="true">階</span>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <b>Gradient</b><small>ไล่ระดับ 2–50 ขั้น</small>
+    </a>
+    <a role="listitem" style="--i:3" class="poster p4" href="finder.html">
+      <span class="kanji" aria-hidden="true">探</span>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <b>Finder</b><small>ค้นหาเฉดจากชื่อสี</small>
+    </a>
+    <a role="listitem" style="--i:4" class="poster p1" href="picker.html">
+      <span class="kanji" aria-hidden="true">抽</span>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <b>Picker</b><small>ดูดสีจากรูปภาพ</small>
+    </a>
+    <a role="listitem" style="--i:5" class="poster p2" href="converter.html">
+      <span class="kanji" aria-hidden="true">換</span>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <b>Converter</b><small>แปลงรหัสสี</small>
+    </a>
+    <a role="listitem" style="--i:6" class="poster p3" href="palette.html">
+      <span class="kanji" aria-hidden="true">保</span>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <b>Saved</b><small>สีที่เก็บไว้</small>
+    </a>
   </div>
-  <div class="actions">
-    <button id="saveMix">+ เพิ่มสีผลลัพธ์ลง Palette</button>
-    <a href="palette-generator.html">→ สร้าง Palette จากสีนี้</a>
-  </div>
-
-  <h2>ไล่ระดับระหว่างสี</h2>
-  <label class="steps">ขั้น <input type="range" id="steps" min="2" max="20" value="9"> <span id="stepsVal"></span></label>
-  <div class="strip" id="strip"></div>
-  <div class="actions"><button id="saveStrip">+ เพิ่มทั้งแถบลง Palette</button></div>
 </main>
+<footer class="sashiko">
+  <p>ColorTools · วางเลย์เอาต์ด้วยอัตราส่วนทองคำ 1 : 1.618 · ลายปักซาชิโกะแบบ jūji-zashi</p>
+</footer>
 <div class="toast" id="toast" role="status"></div>
 <script src="common.js"></script>
-<script>
-let colors = [{ hex:'#ff0000', amt:50 }, { hex:'#0000ff', amt:50 }];
-
-// weighted average of RGB channels, same model as colordesigner's mixer
-function mix(list) {
-  const total = list.reduce((s, c) => s + c.amt, 0) || 1;
-  return list.reduce((acc, c) => acc.map((v, i) => v + toRgb(c.hex)[i] * c.amt / total), [0,0,0]);
-}
-
-function renderList() {
-  $('list').innerHTML = '';
-  colors.forEach((c, i) => {
-    const row = document.createElement('div');
-    row.className = 'row';
-    row.innerHTML = `
-      <input type="color" value="${c.hex}" aria-label="สีที่ ${i+1}">
-      <input class="hex" value="${c.hex}" maxlength="7" aria-label="รหัสสีที่ ${i+1}">
-      <input type="range" min="0" max="100" value="${c.amt}" aria-label="สัดส่วนสีที่ ${i+1}">
-      <span class="pct"></span>
-      <button aria-label="ลบสีที่ ${i+1}" ${colors.length < 3 ? 'hidden' : ''}>✕</button>`;
-    const [pick, hex, range, , del] = row.children;
-    bindColorInputs(pick, hex, v => { c.hex = v; update(); });
-    range.oninput = () => { c.amt = +range.value; update(); };
-    del.onclick = () => { colors.splice(i, 1); renderList(); };
-    $('list').append(row);
-  });
-  update();
-}
-
-function update() {
-  const total = colors.reduce((s, c) => s + c.amt, 0) || 1;
-  [...$('list').children].forEach((row, i) => row.querySelector('.pct').textContent = Math.round(colors[i].amt / total * 100) + '%');
-
-  const rgb = mix(colors), hex = toHex(rgb);
-  try { localStorage.setItem('lastMix', hex); } catch {}  // Palette Generator starts from this color
-  $('swatch').style.background = hex;
-  $('codes').innerHTML = '';
-  [hex.toUpperCase(), `rgb(${rgb.map(Math.round).join(', ')})`, toHsl(rgb)].forEach(t => {
-    const d = document.createElement('div');
-    d.textContent = t; d.title = 'คลิกเพื่อคัดลอก'; d.onclick = () => copy(t);
-    $('codes').append(d);
-  });
-  $('codes').insertAdjacentHTML('beforeend', '<small>คลิกเพื่อคัดลอก</small>');
-
-  // gradient strip: evenly spaced samples along the chain color1 → color2 → … → colorN
-  const n = +$('steps').value, pts = colors.map(c => toRgb(c.hex));
-  $('stepsVal').textContent = n;
-  $('strip').innerHTML = '';
-  for (let k = 0; k < n; k++) {
-    const t = k / (n - 1) * (pts.length - 1), i = Math.min(Math.floor(t), pts.length - 2);
-    const h = toHex(lerp(pts[i], pts[i+1], t - i)).toUpperCase();
-    const d = document.createElement('div');
-    d.style.background = h; d.dataset.hex = h; d.onclick = () => copy(h);
-    $('strip').append(d);
-  }
-}
-
-$('add').onclick = () => { colors.push({ hex: randomHex(), amt:50 }); renderList(); };
-$('steps').oninput = update;
-$('saveMix').onclick = () => addToPalette([toHex(mix(colors))]);
-$('saveStrip').onclick = () => addToPalette([...$('strip').children].map(d => d.dataset.hex));
-renderList();
-
-console.assert(toHex(mix([{hex:'#ff0000',amt:1},{hex:'#0000ff',amt:1}])) === '#800080', 'mix red+blue');
-</script>
 </body>
 </html>

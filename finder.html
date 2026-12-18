@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav><div><a href="index.html">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html" aria-current="page">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">My Palette</a><button class="theme" id="themeToggle"></button></div></nav>
-<main>
+<nav><div><a href="index.html" class="seal" title="ColorTools หน้าแรก" aria-label="ColorTools หน้าแรก">色</a><a href="mixer.html">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html" aria-current="page">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">Saved</a><button class="theme" id="themeToggle"></button></div></nav>
+<main data-k="探">
   <h1>Color Finder</h1>
   <p class="sub">พิมพ์ชื่อสี แล้วรับรายการสีในเฉดนั้น เรียงตามความใกล้เคียง (ΔE2000)</p>
 
@@ -109,6 +109,7 @@ function search(e) {
     f.querySelector('.chip').onclick = () => copy(H);
     $('found').append(f);
   });
+  reveal($('found').children);
 }
 
 // random reference color in OKLCH; lightness/chroma ranges follow the luminosity filter

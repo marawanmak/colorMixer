@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Mixer</title>
+<meta name="theme-color" content="#FBF5EA">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || '' } catch {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div><a href="index.html" class="seal" title="ColorTools หน้าแรก" aria-label="ColorTools หน้าแรก">色</a><a href="mixer.html" aria-current="page">Mixer</a><a href="palette-generator.html">Generator</a><a href="gradient.html">Gradient</a><a href="finder.html">Finder</a><a href="picker.html">Picker</a><a href="converter.html">Converter</a><a href="palette.html">Saved</a><button class="theme" id="themeToggle"></button></div></nav>
+<main data-k="混">
+  <h1>Color Mixer</h1>
+  <p class="sub">เลือกสีได้อิสระ ปรับสัดส่วน แล้วดูผลลัพธ์การผสม</p>
+
+  <h2>สี</h2>
+  <div id="list"></div>
+  <div class="actions"><button id="add">+ เพิ่มสี</button></div>
+
+  <h2>ผลลัพธ์</h2>
+  <div class="result">
+    <div class="swatch" id="swatch"></div>
+    <div class="codes" id="codes"></div>
+  </div>
+  <div class="actions">
+    <button id="saveMix">+ เพิ่มสีผลลัพธ์ลง Palette</button>
+    <a href="palette-generator.html">→ สร้าง Palette จากสีนี้</a>
+  </div>
+
+  <h2>ไล่ระดับระหว่างสี</h2>
+  <label class="steps">ขั้น <input type="range" id="steps" min="2" max="20" value="9"> <span id="stepsVal"></span></label>
+  <div class="strip" id="strip"></div>
+  <div class="actions"><button id="saveStrip">+ เพิ่มทั้งแถบลง Palette</button></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="common.js"></script>
+<script>
+let colors = [{ hex:'#ff0000', amt:50 }, { hex:'#0000ff', amt:50 }];
+
+// weighted average of RGB channels, same model as colordesigner's mixer
+function mix(list) {
+  const total = list.reduce((s, c) => s + c.amt, 0) || 1;
+  return list.reduce((acc, c) => acc.map((v, i) => v + toRgb(c.hex)[i] * c.amt / total), [0,0,0]);
+}
+
+function renderList() {
+  $('list').innerHTML = '';
+  colors.forEach((c, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `
+      <input type="color" value="${c.hex}" aria-label="สีที่ ${i+1}">
+      <input class="hex" value="${c.hex}" maxlength="7" aria-label="รหัสสีที่ ${i+1}">
+      <input type="range" min="0" max="100" value="${c.amt}" aria-label="สัดส่วนสีที่ ${i+1}">
+      <span class="pct"></span>
+      <button aria-label="ลบสีที่ ${i+1}" ${colors.length < 3 ? 'hidden' : ''}>✕</button>`;
+    const [pick, hex, range, , del] = row.children;
+    bindColorInputs(pick, hex, v => { c.hex = v; update(); });
+    range.oninput = () => { c.amt = +range.value; update(); };
+    del.onclick = () => { colors.splice(i, 1); renderList(); };
+    $('list').append(row);
+  });
+  update();
+}
+
+function update() {
+  const total = colors.reduce((s, c) => s + c.amt, 0) || 1;
+  [...$('list').children].forEach((row, i) => row.querySelector('.pct').textContent = Math.round(colors[i].amt / total * 100) + '%');
+
+  const rgb = mix(colors), hex = toHex(rgb);
+  try { localStorage.setItem('lastMix', hex); } catch {}  // Palette Generator starts from this color
+  $('swatch').style.background = hex;
+  $('codes').innerHTML = '';
+  [hex.toUpperCase(), `rgb(${rgb.map(Math.round).join(', ')})`, toHsl(rgb)].forEach(t => {
+    const d = document.createElement('div');
+    d.textContent = t; d.title = 'คลิกเพื่อคัดลอก'; d.onclick = () => copy(t);
+    $('codes').append(d);
+  });
+  $('codes').insertAdjacentHTML('beforeend', '<small>คลิกเพื่อคัดลอก</small>');
+
+  // gradient strip: evenly spaced samples along the chain color1 → color2 → … → colorN
+  const n = +$('steps').value, pts = colors.map(c => toRgb(c.hex));
+  $('stepsVal').textContent = n;
+  $('strip').innerHTML = '';
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1) * (pts.length - 1), i = Math.min(Math.floor(t), pts.length - 2);
+    const h = toHex(lerp(pts[i], pts[i+1], t - i)).toUpperCase();
+    const d = document.createElement('div');
+    d.style.background = h; d.dataset.hex = h; d.onclick = () => copy(h);
+    $('strip').append(d);
+  }
+}
+
+$('add').onclick = () => { colors.push({ hex: randomHex(), amt:50 }); renderList(); };
+$('steps').oninput = update;
+$('saveMix').onclick = () => addToPalette([toHex(mix(colors))]);
+$('saveStrip').onclick = () => addToPalette([...$('strip').children].map(d => d.dataset.hex));
+renderList();
+
+console.assert(toHex(mix([{hex:'#ff0000',amt:1},{hex:'#0000ff',amt:1}])) === '#800080', 'mix red+blue');
+</script>
+</body>
+</html>
